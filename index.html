@@ -280,7 +280,7 @@ h2.sec{font:700 20px/1.2 "Frank Ruhl Libre",Georgia,serif;margin:28px 0 10px}
 .scard .warn{margin:10px 0 0;color:var(--t-maybe);font-size:14px}
 .scard .btn.ghost{color:var(--hero-ink);border-color:var(--hero-line);background:transparent}
 .scard .pair{display:flex;gap:8px;margin-top:10px}
-.scard .pair .btn{flex:1;min-width:0}
+.scard .pair .btn{flex:1;min-width:0;padding:0 10px}
 .scard .failnote{margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--hero-line);font-size:14.5px;color:var(--hero-ink)}
 .tip{margin:12px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14.5px}
 .tip ol{margin:6px 0 10px;padding-left:20px}
@@ -359,6 +359,7 @@ const I = {
   list: sv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
   sheet: sv('<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M4 9h16M4 14.5h16M10 9v11.5"/>'),
   card: sv('<rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2.3"/><path d="M5.5 16.5c.6-1.7 1.9-2.6 3.5-2.6s2.9.9 3.5 2.6M14.5 10h4M14.5 13.5h3"/>'),
+  cloud: sv('<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5z"/>'),
   book: sv('<path d="M5 4.5h11a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2V4.5z"/><path d="M5 18a2 2 0 0 1 2-2h11"/><circle cx="11.5" cy="9.5" r="2"/>'),
   tag: sv('<path d="M3.5 12.2V4.5h7.7l9 9-7.7 7.7-9-9z"/><circle cx="8" cy="9" r="1.3"/>'),
   copy: sv('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
@@ -563,7 +564,7 @@ function audience(ev){
     if (e && e.x) return false;
     if (ev.everyone) return true;
     if ((c.g || []).some(g => gs.indexOf(g) > -1 && d.gmap[g])) return true;
-    return !!(e && (e.a || e.tx || e.r || e.came));
+    return !!(e && (e.a || e.tx || e.cl || e.r || e.came));
   });
 }
 function pstate(e){
@@ -847,6 +848,7 @@ function eventRow(c, ev, arrived){
   const bits = [];
   if (e.tx) bits.push('Texted ' + (e.tb ? 'by ' + e.tb + ' ' : '') + relTime(e.tx));
   else if (s === 'todo') bits.push('Not texted yet');
+  if (e.cl) bits.push('Called ' + (e.cb ? 'by ' + e.cb + ' ' : '') + relTime(e.cl));
   if (e.rx) bits.push('reminder sent');
   if (c.no) bits.push(c.no);
   const opts = STATES.map(k => '<option value="' + k + '"' + (k === s ? ' selected' : '') + '>' + SLABEL[k] + '</option>').join('');
@@ -857,8 +859,10 @@ function eventRow(c, ev, arrived){
   }
   acts += '<span class="grow"></span>';
   if (arrived) acts += '<button type="button" class="came" data-act="came" data-id="' + id + '" aria-pressed="' + !!e.came + '">' + I.check + 'Came</button>';
-  if (validPhone(c.p) && ev.date < todayStr()) acts += '<button type="button" class="ibtn" data-act="call" data-p="' + esc(c.p) + '" aria-label="Call ' + esc(c.n) + '">' + I.phone + '</button>';
-  else if (validPhone(c.p)) acts += '<button type="button" class="tbtn" data-act="text-one" data-id="' + id + '" aria-label="Text ' + esc(c.n) + '">' + I.msg + '</button>';
+  if (validPhone(c.p)) {
+    acts += '<button type="button" class="ibtn" data-act="call" data-id="' + id + '" data-p="' + esc(c.p) + '" aria-label="Call ' + esc(c.n) + '">' + I.phone + '</button>';
+    if (ev.date >= todayStr()) acts += '<button type="button" class="tbtn" data-act="text-one" data-id="' + id + '" aria-label="Text ' + esc(c.n) + '">' + I.msg + '</button>';
+  }
   else acts += '<span class="nophone">No number</span>';
   return '<li class="row"><div class="line1"><button type="button" class="who" data-act="contact" data-id="' + id + '"><span class="nm">' + esc(c.n) + '</span><span class="sub">' + esc(bits.join(', ')) + '</span></button></div>'
     + '<div class="acts">' + acts + '</div></li>';
@@ -941,7 +945,7 @@ function renderHistory(){
     const st = ev.st || {};
     audience(ev).forEach(c => {
       const e = st[c.id];
-      if (!e || !(e.tx || e.r || e.came)) return;
+      if (!e || !(e.tx || e.cl || e.r || e.came)) return;
       const s = stats[c.id] || (stats[c.id] = {inv:0, came:0, last:''});
       s.inv++;
       if (e.came) { s.came++; if (!s.last) s.last = ev.name; }
@@ -1075,7 +1079,7 @@ const SHEETS = {
       const rows = d.events.slice().reverse().filter(ev => audience(ev).some(x => x.id === sh.id)).slice(0, 25).map(ev => {
         const e = (ev.st || {})[sh.id] || {};
         const s = e.came ? 'Came' : SLABEL[pstate(e)];
-        return '<li><span>' + esc(ev.name) + '<br><span class="r" style="font-size:13px">' + esc(fmtShort(ev.date)) + '</span></span><span class="r">' + esc(s) + (e.tx ? '<br><span style="font-size:13px">texted ' + esc(relTime(e.tx)) + (e.tb ? ' by ' + esc(e.tb) : '') + '</span>' : '') + '</span></li>';
+        return '<li><span>' + esc(ev.name) + '<br><span class="r" style="font-size:13px">' + esc(fmtShort(ev.date)) + '</span></span><span class="r">' + esc(s) + (e.tx ? '<br><span style="font-size:13px">texted ' + esc(relTime(e.tx)) + (e.tb ? ' by ' + esc(e.tb) : '') + '</span>' : '') + (e.cl ? '<br><span style="font-size:13px">called ' + esc(relTime(e.cl)) + (e.cb ? ' by ' + esc(e.cb) : '') + '</span>' : '') + '</span></li>';
       });
       h += '<h2 class="sec" style="font-size:18px">Invites</h2>' + (rows.length ? '<ul class="mini">' + rows.join('') + '</ul>' : '<p class="hint">Not invited to anything yet.</p>');
     }
@@ -1085,6 +1089,7 @@ const SHEETS = {
   add(){
     const picker = ('contacts' in navigator) && navigator.contacts && typeof navigator.contacts.select === 'function' && LS.get('ci-picker') !== 'no';
     return '<div class="shead"><h2>Add people</h2>' + xbtn + '</div><ul class="opts">'
+      + (GOOGLE_CLIENT_ID ? '<li><button class="opt" type="button" data-act="gcontacts">' + I.cloud + '<span><b>From Google Contacts</b><span>Pick people straight from your Google account</span></span></button></li>' : '')
       + (picker ? '<li><button class="opt" type="button" data-act="pick-contacts">' + I.book + '<span><b>Pick from phone contacts</b><span>Choose people right from your contact list</span></span></button></li>' : '')
       + '<li><button class="opt" type="button" data-act="vcf-help">' + I.card + '<span><b>From your phone’s contacts</b><span>Export them from the Contacts app as a file, then pick it here</span></span></button></li>'
       + '<li><label class="opt filepick">' + I.sheet + '<span><b>From an Excel or CSV file</b><span>.xlsx, .xls or .csv with names and numbers</span></span><input type="file" id="f-table" aria-label="Choose an Excel or CSV file"></label></li>'
@@ -1130,7 +1135,7 @@ const SHEETS = {
       if (seen[k]) return; seen[k] = 1;
       if (d.byPhone[k]) dupes.push(r); else fresh.push(Object.assign({i}, r));
     });
-    const bigFile = sh.from === 'vcf' && fresh.length > 60;
+    const bigFile = (sh.from === 'vcf' || sh.from === 'google') && fresh.length > 60;
     fresh.forEach(r => { if (sh.pick[r.i] == null) sh.pick[r.i] = !bigFile; });
     sh._fresh = fresh; sh._dupes = dupes;
     const chosenN = fresh.filter(r => sh.pick[r.i]).length;
@@ -1141,9 +1146,15 @@ const SHEETS = {
       + '<p class="lead">' + esc(summary.join(' ')) + '</p>' + mapHtml
       + '<div class="field"><span>Put them in a group (optional)</span>' + groupToggles(sh.groups, 'r-group')
       + '<div style="display:flex;gap:8px;margin-top:10px"><input name="newgroup" placeholder="New group name, like JLI students" autocomplete="off" style="flex:1;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--surface);padding:0 12px;font-size:16px"><button type="button" class="btn sm" data-act="r-newgroup">Add</button></div></div>';
-    if (dupes.length) h += '<label style="display:flex;gap:10px;align-items:center;margin:0 0 14px;font-size:14.5px"><input type="checkbox" class="check" data-act="r-dupes"' + (sh.dupesToGroup !== false ? ' checked' : '') + '> Also add the ' + dupes.length + ' already on your list to these groups</label>';
+    const dupesIn = dupes.filter(r => !sh.rlabel || (r.labels || []).indexOf(sh.rlabel) > -1).length;
+    if (dupesIn) h += '<label style="display:flex;gap:10px;align-items:center;margin:0 0 14px;font-size:14.5px"><input type="checkbox" class="check" data-act="r-dupes"' + (sh.dupesToGroup !== false ? ' checked' : '') + '> Also add the ' + dupesIn + ' already on your list' + (sh.rlabel ? ' with this label' : '') + ' to these groups</label>';
     if (fresh.length) {
-      if (bigFile && !chosenN) h += '<p class="hint">This file has everyone from your phone, so no one is ticked yet. Search and tick the people you want, or tap All.</p>';
+      if (bigFile && !chosenN) h += '<p class="hint">' + (sh.from === 'google' ? 'This is everyone in your Google Contacts, so no one is ticked yet. Pick a Google label below, search, or tick people one by one.' : 'This file has everyone from your phone, so no one is ticked yet. Search and tick the people you want, or tap All.') + '</p>';
+      const lc = {}; fresh.forEach(r => (r.labels || []).forEach(l => { lc[l] = (lc[l] || 0) + 1; }));
+      const labels = Object.keys(lc).sort((a, b) => a.localeCompare(b));
+      if (labels.length) h += '<p class="hint" style="margin:0 0 4px">Google labels (picking one ticks just the people in it):</p><div class="filters" role="group" aria-label="Google labels" style="margin-top:0">'
+        + '<button type="button" class="fchip" data-act="r-label" data-l="" aria-pressed="' + !sh.rlabel + '">Everyone <b>' + fresh.length + '</b></button>'
+        + labels.map(l => '<button type="button" class="fchip" data-act="r-label" data-l="' + esc(l) + '" aria-pressed="' + (sh.rlabel === l) + '">' + esc(l) + ' <b>' + lc[l] + '</b></button>').join('') + '</div>';
       h += '<div style="display:flex;align-items:center;gap:10px;margin:0 0 8px"><b id="rcount" style="flex:1;font-weight:500">' + chosenN + ' of ' + fresh.length + ' new people ticked</b>'
         + '<button class="btn sm" type="button" data-act="r-all" data-v="1">All</button><button class="btn sm" type="button" data-act="r-all" data-v="0">None</button></div>';
       if (fresh.length > 15) h += '<div class="searchbar"><input type="search" id="rsearch" placeholder="Search these people" autocomplete="off" value="' + esc(sh.rq || '') + '"></div>';
@@ -1232,12 +1243,12 @@ const SHEETS = {
       h += '<p class="failnote"><b>Messages didn’t open.</b> Copy the message and number, send it from Messages yourself, then come back and tap I sent it.</p>'
         + '<div class="pair"><button class="btn ghost" type="button" data-act="copy-msg">' + I.copy + 'Copy message</button><button class="btn ghost" type="button" data-act="copy-num">' + I.copy + 'Copy number</button></div>'
         + '<button class="btn gold" type="button" data-act="sent-manual">' + I.check + 'I sent it' + (sh.only ? '' : ', next person') + '</button>'
-        + '<div class="pair"><button class="btn ghost" type="button" data-act="send-open">Try again</button>' + (sh.only ? '' : '<button class="btn ghost" type="button" data-act="send-skip">Skip for now</button>') + '</div>';
+        + '<div class="pair"><button class="btn ghost" type="button" data-act="send-open">Try again</button><button class="btn ghost" type="button" data-act="send-call">' + I.phone + 'Call</button>' + (sh.only ? '' : '<button class="btn ghost" type="button" data-act="send-skip">Skip</button>') + '</div>';
     } else {
       h += '<button class="btn gold" type="button" data-act="send-open">' + I.msg + 'Text ' + esc(greetName(person)) + '</button>';
       if (sh.failedOnce) h += '<div class="pair"><button class="btn ghost" type="button" data-act="copy-msg">' + I.copy + 'Copy message</button><button class="btn ghost" type="button" data-act="copy-num">' + I.copy + 'Copy number</button></div>'
-        + '<div class="pair"><button class="btn ghost" type="button" data-act="sent-manual">' + I.check + 'I sent it</button><button class="btn ghost" type="button" data-act="send-skip">Skip for now</button></div>';
-      else h += '<div class="sbtns" style="margin-top:8px"><button class="btn ghost" type="button" data-act="send-skip">Skip for now</button></div>';
+        + '<div class="pair"><button class="btn ghost" type="button" data-act="sent-manual">' + I.check + 'I sent it</button><button class="btn ghost" type="button" data-act="send-call">' + I.phone + 'Call</button><button class="btn ghost" type="button" data-act="send-skip">Skip</button></div>';
+      else h += '<div class="pair"><button class="btn ghost" type="button" data-act="send-call">' + I.phone + 'Call instead</button><button class="btn ghost" type="button" data-act="send-skip">Skip for now</button></div>';
     }
     h += '</div>';
     if (!sh.only) h += '<p class="hint" style="margin-top:12px">Texting together? Have one of you go A to Z and the other Z to A. Anyone already texted drops off both lists.</p>';
@@ -1269,6 +1280,9 @@ const SHEETS = {
       + '<button class="btn" type="button" data-act="sign-out">Sign out</button>';
     return h;
   },
+  gload(){
+    return '<div class="shead"><h2>Google Contacts</h2>' + xbtn + '</div><p class="lead">Getting your contacts from Google…</p>';
+  },
   confirm(sh){
     return '<h2>' + esc(sh.title) + '</h2><p class="lead">' + esc(sh.text) + '</p>'
       + '<div class="sbtns"><button class="btn" type="button" data-act="close">Cancel</button><button class="btn primary" type="button" data-act="confirm-yes" style="background:var(--c-no);color:#fff">' + esc(sh.yes) + '</button></div>';
@@ -1295,10 +1309,12 @@ function addResults(sh, ev){
 }
 
 function reviewShown(sh){
+  let list = sh._fresh || [];
+  if (sh.rlabel) list = list.filter(r => (r.labels || []).indexOf(sh.rlabel) > -1);
   const q = String(sh.rq || '').trim().toLowerCase();
-  if (!q) return sh._fresh || [];
+  if (!q) return list;
   const qd = q.replace(/\D/g, '');
-  return (sh._fresh || []).filter(r => (r.n || '').toLowerCase().indexOf(q) > -1 || (qd.length > 2 && String(r.p).replace(/\D/g, '').indexOf(qd) > -1));
+  return list.filter(r => (r.n || '').toLowerCase().indexOf(q) > -1 || (qd.length > 2 && String(r.p).replace(/\D/g, '').indexOf(qd) > -1));
 }
 function reviewList(sh){
   const list = reviewShown(sh), lim = sh.show || 300;
@@ -1470,7 +1486,7 @@ function commitImport(sh){
     added++;
   });
   if (groups.length && sh.dupesToGroup !== false) {
-    (sh._dupes || []).forEach(r => {
+    (sh._dupes || []).filter(r => !sh.rlabel || (r.labels || []).indexOf(sh.rlabel) > -1).forEach(r => {
       const id = d.byPhone[phoneKey(r.p)]; const c = d.contacts[id]; if (!c) return;
       const g = uniq((c.g || []).concat(groups));
       if (g.length !== (c.g || []).length) { put(id, {g}); grouped++; }
@@ -1490,10 +1506,76 @@ function commitImport(sh){
 function setStatus(ev, cid, v){
   const e = (ev.st || {})[cid] || {};
   let p;
-  if (v === 'todo') p = {tx:null, tb:null, r:null, rx:null, rb:null};
+  if (v === 'todo') p = {tx:null, tb:null, r:null, rx:null, rb:null, cl:null, cb:null};
   else if (v === 'sent') p = {r:null, tx: e.tx || Date.now(), tb: e.tb || S.me || null};
   else p = {r: v};
   write('events/' + ev.id, {st: {[cid]: p}});
+}
+/* ---------------- Google Contacts ----------------
+   Reads the signed-in person's Google Contacts (read-only) with a short-lived token from
+   Google, in the browser. Nothing is stored except the people they choose to add. */
+const GC_SCOPE = 'https://www.googleapis.com/auth/contacts.readonly';
+let GC_TOKEN = null, GC_EXP = 0, GC_CLIENT = null;
+function gcStart(){
+  if (GC_TOKEN && Date.now() < GC_EXP - 60000) { gcLoad(); return; }
+  if (!(window.google && google.accounts && google.accounts.oauth2)) {
+    toast('Connecting to Google… tap again in a moment.');
+    loadGsi().catch(() => toast('Couldn’t reach Google. Check your connection and try again.'));
+    return;
+  }
+  if (!GC_CLIENT) GC_CLIENT = google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID, scope: GC_SCOPE, hint: S.user ? S.user.email : undefined,
+    callback: r => {
+      if (r && r.error) { if (r.error !== 'access_denied') toast('Google didn’t give access (' + r.error + ').'); else toast('Google Contacts access wasn’t allowed.'); return; }
+      if (!r || !r.access_token) return;
+      if (google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(r, GC_SCOPE)) { toast('Tick the box to let the app see your contacts, then try again.'); return; }
+      GC_TOKEN = r.access_token; GC_EXP = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+      gcLoad();
+    },
+    error_callback: e => { const t = e && e.type; if (t && t !== 'popup_closed') toast('Couldn’t open Google’s window (' + t + '). Allow pop-ups for this site and try again.'); }
+  });
+  GC_CLIENT.requestAccessToken({prompt: ''});
+}
+async function gcGet(url){
+  const r = await fetch(url, {headers: {Authorization: 'Bearer ' + GC_TOKEN}});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((j.error && j.error.message) || ('HTTP ' + r.status)); e.status = r.status; e.msg = (j.error && j.error.message) || ''; throw e; }
+  return j;
+}
+async function gcLoad(){
+  const mine = {type: 'gload'}; openSheet(mine);
+  try {
+    const labels = {};
+    const g = await gcGet('https://people.googleapis.com/v1/contactGroups?pageSize=1000&groupFields=name,groupType');
+    (g.contactGroups || []).forEach(x => { if (x.groupType === 'USER_CONTACT_GROUP') labels[x.resourceName] = x.formattedName || x.name; });
+    const recs = []; let next = '';
+    do {
+      const j = await gcGet('https://people.googleapis.com/v1/people/me/connections?pageSize=1000&sortOrder=FIRST_NAME_ASCENDING&personFields=names,phoneNumbers,memberships' + (next ? '&pageToken=' + encodeURIComponent(next) : ''));
+      (j.connections || []).forEach(pp => {
+        const name = ((pp.names || [])[0] || {}).displayName || '';
+        const phones = pp.phoneNumbers || [];
+        const ph = phones.find(x => /mobile|cell/i.test(x.type || '')) || phones[0];
+        const ls = (pp.memberships || []).map(m => m.contactGroupMembership && labels[m.contactGroupMembership.contactGroupResourceName]).filter(Boolean);
+        recs.push({n: name, p: ph ? normPhone(ph.canonicalForm || ph.value) : '', labels: ls});
+      });
+      next = j.nextPageToken || '';
+    } while (next && recs.length < 25000);
+    if (S.sheet !== mine) return;
+    if (!recs.length) { closeSheet(); toast('No contacts found in this Google account.'); return; }
+    openSheet({type: 'review', recs, groups: [], from: 'google'});
+  } catch(e) {
+    if (S.sheet === mine) closeSheet();
+    if (e.status === 401) { GC_TOKEN = null; toast('Google access expired. Tap From Google Contacts again.'); }
+    else if (e.status === 403 && /has not been used|is disabled|SERVICE_DISABLED/i.test(e.msg)) toast('Google Contacts isn’t turned on for this app yet (People API).');
+    else if (e.status === 403) { GC_TOKEN = null; toast('Google didn’t allow reading your contacts. Try again and allow access.'); }
+    else toast('Couldn’t get your Google Contacts (' + (e.status || 'network') + '). Check your connection and try again.');
+  }
+}
+function callNumber(p, cid, evId){
+  openApp('tel:' + p, st => {
+    if (st === 'opened') { if (cid && evId && getEvent(evId)) write('events/' + evId, {st: {[cid]: {cl: Date.now(), cb: S.me || null}}}); }
+    else copyText(fmtPhone(p)).then(ok => toast(ok ? 'Couldn’t open the phone app from here. The number is copied.' : 'Couldn’t open the phone app from here. The number is ' + fmtPhone(p) + '.'));
+  });
 }
 function markTexted(ev, cid, mode){
   const e = (ev.st || {})[cid] || {};
@@ -1698,8 +1780,14 @@ document.addEventListener('click', e => {
       break;
     }
     case 'call': {
-      const p = t.dataset.p;
-      openApp('tel:' + p, st => { if (st === 'failed') copyText(fmtPhone(p)).then(ok => toast(ok ? 'Couldn’t open the phone app from here. The number is copied.' : 'Couldn’t open the phone app from here. The number is ' + fmtPhone(p) + '.')); });
+      const p = t.dataset.p, cid = t.dataset.id, evId = ev && S.tab === 'events' ? ev.id : null;
+      callNumber(p, cid, evId);
+      break;
+    }
+    case 'send-call': {
+      if (!sh) break;
+      const c = D().contacts[sh.cur]; if (!c) break;
+      callNumber(c.p, sh.cur, sh.id);
       break;
     }
     case 'send': if (ev) openSheet({type:'send', id: ev.id, mode: t.dataset.mode, cur: null, phase: 'ready', opened: false, mine: {}, skipped: {}, count: 0}); break;
@@ -1760,7 +1848,17 @@ document.addEventListener('click', e => {
     case 'new-contact': openSheet({type:'contact', preset: S.pGroup !== 'all' && S.pGroup !== 'none' ? [S.pGroup] : []}); break;
     case 'save-contact': saveContact(); break;
     case 'delete-contact': { const id = sh.id, n = (D().contacts[id] || {}).n; openSheet({type:'confirm', title:'Delete ' + n + '?', text:'They’ll be taken off your list and every event.', yes:'Delete', run(){ deleteContacts([id]); toast('Deleted.'); }}); break; }
-    case 'add-people': openSheet({type:'add'}); break;
+    case 'add-people': if (GOOGLE_CLIENT_ID) loadGsi().catch(() => {}); openSheet({type:'add'}); break;
+    case 'gcontacts': gcStart(); break;
+    case 'r-label': {
+      sh.rlabel = t.dataset.l || '';
+      if (sh.rlabel) {
+        (sh._fresh || []).forEach(r => { sh.pick[r.i] = false; });
+        reviewShown(sh).forEach(r => { sh.pick[r.i] = true; });
+      }
+      keepForm(() => renderSheet());
+      break;
+    }
     case 'pick-contacts': pickFromPhone(); break;
     case 'vcf-help': openSheet({type:'vcf'}); break;
     case 'paste': openSheet({type:'paste'}); break;
@@ -1796,6 +1894,7 @@ document.addEventListener('click', e => {
     case 'sign-out':
       closeSheet();
       try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch(e) {}
+      try { if (GC_TOKEN && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(GC_TOKEN, () => {}); } catch(e) {}
       if (FB) FB.AU.signOut(FB.auth).then(() => location.reload(), () => location.reload());
       break;
     case 'retry-access': checkAccess(); break;
@@ -1988,6 +2087,7 @@ function startApp(){
   S.auth = 'in';
   if (started) { render(); return; }
   started = true;
+  if (GOOGLE_CLIENT_ID) loadGsi().catch(() => {});
   DB = makeDb(); paintSync();
   FB.F.onSnapshot(FB.F.doc(FB.fs, 'access/members'), d => {
     S.members = d.exists() ? d.data() : null;
